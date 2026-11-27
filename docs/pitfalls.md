@@ -31,14 +31,16 @@ catch the other seat's devices of the same brand.
 **A group change (e.g. `render`, `audio`) only applies after logging out and in again.**
 Normal Linux behaviour, just easy to forget when testing seat1 remotely.
 
-**Changes to `lightdm.conf` only apply after a reboot.** Restarting the greeter of one seat
-(`dm-tool`, `terminate-session`) can leave that seat with a black screen. *Reboot.*
+**Changes to `lightdm.conf` need a restart of lightdm.** Restarting only the greeter of one seat
+(`dm-tool`, `terminate-session`) can leave that seat with a black screen. *`systemctl restart
+lightdm` (ends every session on every seat) or reboot.*
 
 ## Power
 
 **The machine never suspends while a seat shows the login screen.**
 logind's `IdleAction=` only fires when *all* sessions are idle, and the greeter session never says
-it is. *Patched slick-greeter in this repository (`idle-hint-timeout`).* Before that we used
+it is. *Patched slick-greeter in this repository (`idle-hint-timeout`; the machine then suspends
+after `idle-hint-timeout` plus `IdleActionSec`).* Before that we used
 autologin on seat1. Upstream: [linuxmint/slick-greeter#300](https://github.com/linuxmint/slick-greeter/pull/300).
 
 **One user's desktop suspends the whole machine** while the other seat is in use.
@@ -51,14 +53,17 @@ Same issue open in GNOME since 2020 ([gsd#611](https://gitlab.gnome.org/GNOME/gn
 logind counts it as not idle. *`systemctl stop session-<id>.scope`.* Cause is usually a process
 that detached from the session.
 
-**X or D-Bus clients started over SSH keep the machine awake.** They open a session of their own.
+**An SSH login keeps the machine awake.** It is a logind session too: with a terminal it counts as
+idle only once the terminal has been idle for `IdleActionSec`, without one (`ssh host command`,
+scripts, tunnels) it never does. Easy to miss while testing the other seat remotely.
 
-**"Keep awake" toggles only inhibit for the user who clicked them.** That is correct, but surprising
-when the other seat is the one that should stay on.
+**The desktop's own "don't suspend" settings only cover that user's session.** To keep the whole
+machine awake, take a logind inhibitor (`systemd-inhibit --what=idle …`): those apply to all seats.
+Check with `systemd-inhibit --list`.
 
 ## Storage, phones, cameras
 
-**User A's file manager offers to mount user B's USB stick** (and asks for an admin password).
+**User A's file manager offers to mount user B's USB stick** (and asks for authentication).
 gvfs' udisks2 monitor runs outside the session and treats every drive as local. Fixed upstream in
 gvfs 1.62 ([MR !221](https://gitlab.gnome.org/GNOME/gvfs/-/merge_requests/221)); Ubuntu 24.04 ships
 1.54 without it. *Patched gvfs in this repository; additionally a polkit rule denying

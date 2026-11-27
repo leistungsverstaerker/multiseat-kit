@@ -22,24 +22,36 @@ again.
 
 ## Build and install
 
-The scripts build the package your system already has, plus the patch, with `+ms1` appended to the
-version. Nothing else changes.
+Each script takes the newest version of the package in your apt sources, applies the patch and
+builds it with our revision appended (`+ms1` for lightdm and slick-greeter, `+ms2` for gvfs). Nothing
+else changes. Source packages (`.dsc` + tarballs) land in `out/source/`.
 
 ```bash
-sudo apt install dpkg-dev devscripts quilt git curl
+sudo apt install dpkg-dev quilt git curl
 build/build-lightdm.sh          # Ubuntu's lightdm, source from Launchpad
 build/build-slick-greeter.sh    # Linux Mint's slick-greeter, source from GitHub
 build/build-gvfs.sh             # Ubuntu's gvfs, source from Launchpad (many build dependencies)
-sudo apt install ./out/lightdm_*+ms1_amd64.deb ./out/slick-greeter_*+ms1_amd64.deb
-sudo apt install ./out/gvfs*+ms1_*.deb    # all gvfs packages together, same version
 ```
 
-Prebuilt packages for Linux Mint 22 / Ubuntu 24.04 (amd64) are attached to the
-[releases](https://github.com/leistungsverstaerker/multiseat-kit/releases), built from exactly
-these scripts. Building yourself is the better choice once your distribution ships a newer version.
+If build dependencies are missing, the script stops and prints the `apt install` line. At the end it
+prints the exact install command for what it built, e.g.:
 
-If build dependencies are missing, the script prints the `apt install` line. The lightdm and
-slick-greeter patches only add an option, so these packages behave exactly like the originals until you use it:
+```bash
+sudo apt install ./out/lightdm_1.30.0-0ubuntu14+ms1_amd64.deb
+sudo apt install ./out/gvfs_*+ms2_amd64.deb ./out/gvfs-*+ms2_*.deb   # all gvfs packages together
+```
+
+**Prebuilt packages** for Linux Mint 22 / Ubuntu 24.04 (amd64) are attached to the
+[releases](https://github.com/leistungsverstaerker/multiseat-kit/releases), built with the scripts of
+that release, with the source packages next to them. Use them only if `apt-cache policy lightdm gvfs`
+shows exactly the version they are based on (see the release notes). If your distribution already
+has a newer version, installing them would be a downgrade (apt asks), and you would lose its security
+fixes: build yourself instead. Download with `gh release download <tag>` or a browser; GitHub shows
+`~` in version numbers as `.` in file names, that does not matter to apt.
+
+### Configuration
+
+lightdm only changes behaviour when you set the option:
 
 ```ini
 # /etc/lightdm/lightdm.conf.d/80-multiseat.conf
@@ -49,28 +61,50 @@ desired-display-number=0
 desired-display-number=1
 ```
 
+slick-greeter reports idle to logind **by default** after 300 seconds without input. That only has an
+effect if logind is configured to act on idle (`IdleAction=` in `/etc/systemd/logind.conf.d/`); then
+the machine can also suspend while a seat shows the login screen, which is the point. The actual
+delay is `idle-hint-timeout` plus `IdleActionSec`. To switch it off:
+
 ```ini
-# /etc/lightdm/slick-greeter.conf (optional, default is 300)
+# /etc/lightdm/slick-greeter.conf
 [Greeter]
-idle-hint-timeout=300
+idle-hint-timeout=0
 ```
 
-**Updates:** when Ubuntu or Mint ship a newer version, apt replaces our package. Nothing breaks: the
-option is then ignored and you are back to the stock behaviour. Run the build script again to get
-the patch back. To keep our build until you rebuild: `sudo apt-mark hold lightdm slick-greeter`
-(remember to `unhold`, or you miss security updates).
+gvfs: like gvfs 1.55 and later, the patched gvfs only shows direct children of `/media` and
+everything under `/media/$USER`. A network share in `/etc/fstab` at e.g. `/media/nas/files`
+disappears from the file manager sidebar; add `x-gvfs-show` to its options to bring it back (no
+remount needed). The gvfs patch only hides other seats' drives from the file manager, it is not a
+security boundary: `udisksctl` still sees everything, and mounting another seat's drive asks for
+authentication as before (for a member of the `sudo` group that is their own password).
 
-**gvfs and your own mounts:** like gvfs 1.55 and later, the patched gvfs only shows direct children
-of `/media` and everything under `/media/$USER`. A network share in `/etc/fstab` at e.g.
-`/media/nas/files` disappears from the file manager sidebar; add `x-gvfs-show` to its options to
-bring it back (no remount needed).
+### Updates
 
-gvfs gets security updates often, so don't hold it: rebuild after each update instead. Until you
-do, the stock gvfs is back and shows every drive to everyone again (annoying, not dangerous: mounting
-a drive of another seat still needs an admin password).
+Run `build/check.sh` after system updates. It tells you whether our packages are still installed and
+whether the distribution has a newer version than the one ours is based on.
 
-**Going back:** `sudo apt install --allow-downgrades lightdm=<version>` (same for slick-greeter and the gvfs packages)
-with the versions from `apt-cache policy lightdm slick-greeter gvfs`.
+- **A normal update** (security fix, new upstream version) has a higher version than ours, so apt
+  replaces our package. Nothing breaks, you are back to stock behaviour until you rebuild. gvfs gets
+  such updates often.
+- **A no-change rebuild** by Ubuntu (version like `1.30.0-0ubuntu14build0.24.04.1`) sorts *below*
+  ours (`1.30.0-0ubuntu14+ms1`), so apt keeps ours and never installs it. `build/check.sh` reports this
+  as REBUILD.
+- `apt-mark hold` keeps our packages through updates, but also blocks security fixes. Don't use it
+  for gvfs.
+
+### Going back
+
+Install the stock versions again, with the version numbers from `apt-cache policy <package>`:
+
+```bash
+sudo apt install --allow-downgrades lightdm=1.30.0-0ubuntu14
+sudo apt install --allow-downgrades slick-greeter=2.2.6+zena
+sudo apt install --allow-downgrades gvfs=V gvfs-backends=V gvfs-common=V gvfs-daemons=V gvfs-fuse=V gvfs-libs=V
+```
+
+(for gvfs, replace `V` with the version, e.g. `1.54.4-0ubuntu1~24.04.5`, and list every gvfs package
+you have installed in one command).
 
 ## Tested on
 
@@ -87,8 +121,14 @@ seat's drives and mounts). The volume monitor runs as a systemd user service the
 
 The code, the tests and most of the text in this repository were written with
 [Claude](https://claude.ai) (Anthropic) as a coding assistant. Every change was tested on the
-machine described above before it went in here. Issues and pull requests are welcome.
+machine described above before it went in here, except where noted: gvfs patch 0002 (see above) and
+the Xvnc part of the lightdm fix, which is covered by lightdm's own test suite (all tests pass on
+upstream `main` with the fix) but was not run on real hardware. An independent review found no
+critical problems; its findings are fixed in v0.2.1. Issues and pull requests are welcome.
 
 ## License
 
-GPL-3.0, same as LightDM and slick-greeter. See [LICENSE](LICENSE).
+Scripts and documentation: GPL-3.0, see [LICENSE](LICENSE). Each patch is under the license of the
+project it applies to: LightDM and slick-greeter GPL-3.0, gvfs LGPL-2.0-or-later (patches 0001 and
+0003 are unchanged upstream commits). The source for every package in a release is attached to that
+release.

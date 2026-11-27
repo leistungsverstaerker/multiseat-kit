@@ -2,6 +2,7 @@
 # Build Ubuntu's lightdm with the desired-display-number seat option.
 # Usage: build/build-lightdm.sh [ubuntu-version]   (default: newest version in your apt sources)
 set -euo pipefail
+SUFFIX=${SUFFIX:-+ms1}
 source "$(dirname "$0")/common.sh"
 need curl dpkg-source dpkg-buildpackage dpkg-parsechangelog quilt
 
@@ -13,19 +14,17 @@ PATCH_DIR="$KIT_DIR/patches/lightdm/${UPSTREAM%.*}"
 
 mkdir -p "$OUT_DIR"
 WORK=$(mktemp -d "$OUT_DIR/lightdm.XXXX")
-info "lightdm $VERSION -> $VERSION$SUFFIX in $WORK"
+info "lightdm $VERSION -> $VERSION$SUFFIX"
 
 fetch_launchpad_source lightdm "$VERSION" "$WORK"
 SRC="$WORK/src"
 add_quilt_patches "$SRC" "$PATCH_DIR"
-
 add_changelog_entry "$SRC" "$VERSION$SUFFIX" \
     "multiseat-kit: add seat option desired-display-number, so each seat keeps its X display number regardless of start order."
 check_build_deps "$SRC"
 info "building (takes a few minutes)"
-build_binary "$SRC"
+build_packages "$SRC"
+collect_results "$WORK" lightdm "$VERSION$SUFFIX"
 
-mv "$WORK"/*.deb "$OUT_DIR"/
-info "done:"
-ls -1 "$OUT_DIR"/*lightdm*"$SUFFIX"*.deb
-echo "Install: sudo apt install $OUT_DIR/lightdm_$VERSION${SUFFIX}_$(dpkg --print-architecture).deb"
+info "done. Install:"
+echo "  sudo apt install $OUT_DIR/lightdm_${VERSION#*:}${SUFFIX}_$(dpkg --print-architecture).deb"

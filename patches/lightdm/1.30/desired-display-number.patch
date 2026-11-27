@@ -1,3 +1,14 @@
+Description: Add seat option desired-display-number
+ Lets each seat ask for a fixed X display number, so :0/:1 no longer depend
+ on which seat starts first. If the number is in use, the next free one is
+ used. On top of the pull request: the desired number is reserved in the
+ display number list (two seats starting at once could otherwise get the
+ same number), and the constructor still reserves a number so Xvnc keeps
+ working.
+Origin: other, https://github.com/ubuntu/lightdm/pull/350 (Ian Page Hands), plus fixes
+Forwarded: https://github.com/ubuntu/lightdm/pull/350#issuecomment-7216641328
+Last-Update: 2026-11-27
+---
 Index: src/common/configuration.c
 ===================================================================
 --- src.orig/common/configuration.c
