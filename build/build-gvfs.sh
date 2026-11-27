@@ -21,7 +21,7 @@ SRC="$WORK/src"
 add_quilt_patches "$SRC" "$PATCH_DIR"
 
 add_changelog_entry "$SRC" "$VERSION$SUFFIX" \
-    "multiseat-kit: backport upstream commit cd1d321e (udisks2 volume monitor: identify the user's seats when run outside a session), plus restore the seat lookup inside a session."
+    "multiseat-kit: backport upstream commits cd1d321e (udisks2 volume monitor: identify the user's seats when run outside a session) and ee1b0ddf (do not show mounts of other users under /media), plus restore the seat lookup inside a session."
 check_build_deps "$SRC"
 info "building (takes several minutes)"
 build_binary "$SRC"

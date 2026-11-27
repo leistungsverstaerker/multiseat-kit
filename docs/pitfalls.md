@@ -64,6 +64,10 @@ gvfs 1.62 ([MR !221](https://gitlab.gnome.org/GNOME/gvfs/-/merge_requests/221));
 1.54 without it. *Patched gvfs in this repository; additionally a polkit rule denying
 `org.freedesktop.udisks2.*-other-seat`, so the password dialog never appears.*
 
+**User A's sidebar shows user B's mounted stick** (`/media/B/...`), which A can't open anyway.
+gvfs 1.54 shows everything under `/media`. Fixed in gvfs 1.55 (commit `ee1b0ddf`), backported in this
+repository. Side effect: shares mounted at `/media/<dir>/<share>` need `x-gvfs-show` in `/etc/fstab`.
+
 **Phones (MTP) and cameras (gphoto2) show up on both seats.** gvfs' MTP and gphoto2 monitors have no
 seat filter at all. *udev: give the seat1 devices only `uaccess` (no `plugdev` group for the seat1
 user), mask the MTP monitor where not needed.* Belongs in gvfs.

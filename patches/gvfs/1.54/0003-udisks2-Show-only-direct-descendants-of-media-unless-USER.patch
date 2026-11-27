@@ -1,0 +1,94 @@
+From ee1b0ddf123c5e64352f1738445c1e62b67dd228 Mon Sep 17 00:00:00 2001
+From: Ondrej Holy <oholy@redhat.com>
+Date: Fri, 7 Jun 2024 12:56:12 +0200
+Subject: [PATCH] udisks2: Show only direct descendats of /media unless $USER
+
+Currently, all mounts with the `/media` and `/run/media/$USER` prefixes
+are shown by default. This is problematic in some cases:
+ - The Debian-based systems uses the `/media/$USER` direcotry instead of
+   the `/run/media/$USER` directory. So the current logic shows also
+   mounts that belong to other users.
+ - The OSTree-based systems symlinks the `/media` directory to the
+   `/run/media` directory. But the current logic doesn't show mounts with
+   the `/run/media` prefix unless they are under the `$USER` directory.
+Let's try to fix those issues by showing only direct descendants of the
+`/media` and `/run/media` folder and everything under the `$USER`
+subfolder.
+
+Related: https://discourse.gnome.org/t/4546
+---
+ monitor/udisks2/gvfsudisks2volumemonitor.c | 39 ++++++++++------------
+ 1 file changed, 17 insertions(+), 22 deletions(-)
+
+diff --git a/monitor/udisks2/gvfsudisks2volumemonitor.c b/monitor/udisks2/gvfsudisks2volumemonitor.c
+index 540683b2..cf01f02e 100644
+--- a/monitor/udisks2/gvfsudisks2volumemonitor.c
++++ b/monitor/udisks2/gvfsudisks2volumemonitor.c
+@@ -649,7 +649,7 @@ should_include (const gchar *mount_path,
+   gboolean ret = FALSE;
+   const gchar *home_dir = NULL;
+   const gchar *user_name;
+-  gsize user_name_len;
++  const gchar *p;
+ 
+   g_return_val_if_fail (mount_path != NULL, FALSE);
+ 
+@@ -677,23 +677,10 @@ should_include (const gchar *mount_path,
+   if (g_unix_is_mount_path_system_internal (mount_path))
+     goto out;
+ 
+-  /* Only display things in
+-   * - /media; and
+-   * - $HOME; and
+-   * - /run/media/$USER
+-   */
+-
+   /* Hide mounts within a subdirectory starting with a "." - suppose it was a purpose to hide this mount */
+   if (g_strstr_len (mount_path, -1, "/.") != NULL)
+     goto out;
+ 
+-  /* Check /media */
+-  if (g_str_has_prefix (mount_path, "/media/"))
+-    {
+-      ret = TRUE;
+-      goto out;
+-    }
+-
+   /* Check home dir */
+   home_dir = g_get_home_dir ();
+   if (home_dir != NULL)
+@@ -705,15 +692,23 @@ should_include (const gchar *mount_path,
+         }
+     }
+ 
+-  /* Check /run/media/$USER/ */
+-  user_name = g_get_user_name ();
+-  user_name_len = strlen (user_name);
+-  if (strncmp (mount_path, "/run/media/", sizeof ("/run/media/") - 1) == 0 &&
+-      strncmp (mount_path + sizeof ("/run/media/") - 1, user_name, user_name_len) == 0 &&
+-      mount_path[sizeof ("/run/media/") - 1 + user_name_len] == '/')
++  /* Display mounts that are direct descendants of /media/ resp. /run/media/,
++   * or mounts with /media/$USER/ resp. /run/media/$USER/ prefix.
++   */
++  p = mount_path;
++  if (g_str_has_prefix (p, "/run/"))
++    p += sizeof ("/run") - 1;
++  if (g_str_has_prefix (p, "/media/"))
+     {
+-      ret = TRUE;
+-      goto out;
++      p += sizeof ("/media/") - 1;
++
++      user_name = g_get_user_name ();
++      if ((g_str_has_prefix (p, user_name) && p[strlen (user_name)] == '/') ||
++          g_strrstr (p, "/") == NULL)
++        {
++          ret = TRUE;
++          goto out;
++        }
+     }
+ 
+  out:
+-- 
+2.43.0
+

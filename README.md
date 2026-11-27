@@ -16,7 +16,7 @@ again.
 |---|---|---|
 | [`patches/lightdm`](patches/lightdm) | X display numbers depend on which seat starts first (`:0`/`:1` swap between boots), so scripts and remote tools hit the wrong screen | New seat option `desired-display-number`. Based on [ubuntu/lightdm#350](https://github.com/ubuntu/lightdm/pull/350), plus a fix so two seats starting at the same time can't get the same number, and Xvnc keeps working |
 | [`patches/slick-greeter`](patches/slick-greeter) | A seat showing the greeter never reports idle, so `IdleAction=suspend` in logind never fires and the machine runs all night | slick-greeter reports idle to logind after `idle-hint-timeout` seconds (default 300). Submitted upstream as [linuxmint/slick-greeter#300](https://github.com/linuxmint/slick-greeter/pull/300) |
-| [`patches/gvfs`](patches/gvfs) | Every user's file manager offers to mount every USB stick, including the ones plugged into the other seat (and then asks for an admin password) | Backport of the fix in gvfs 1.62 ([MR !221](https://gitlab.gnome.org/GNOME/gvfs/-/merge_requests/221)) to Ubuntu 24.04's gvfs 1.54: the udisks2 volume monitor only shows drives on the seats where the user has an active session. Plus a small fix for monitors that run inside a session, which the upstream commit left out |
+| [`patches/gvfs`](patches/gvfs) | Every user's file manager offers to mount every USB stick, including the ones plugged into the other seat (and then asks for an admin password) | Backport of the fix in gvfs 1.62 ([MR !221](https://gitlab.gnome.org/GNOME/gvfs/-/merge_requests/221)) to Ubuntu 24.04's gvfs 1.54: the udisks2 volume monitor only shows drives on the seats where the user has an active session. Also backported from gvfs 1.55: mounts of other users under `/media/<user>/` are no longer shown. Plus a small fix for monitors that run inside a session, which the upstream commit left out |
 | [`docs/pitfalls.md`](docs/pitfalls.md) | Everything else we ran into | Workarounds, and where the proper fix belongs |
 | [`examples`](examples) | | Working configuration for a two-GPU setup |
 
@@ -59,6 +59,11 @@ idle-hint-timeout=300
 option is then ignored and you are back to the stock behaviour. Run the build script again to get
 the patch back. To keep our build until you rebuild: `sudo apt-mark hold lightdm slick-greeter`
 (remember to `unhold`, or you miss security updates).
+
+**gvfs and your own mounts:** like gvfs 1.55 and later, the patched gvfs only shows direct children
+of `/media` and everything under `/media/$USER`. A network share in `/etc/fstab` at e.g.
+`/media/nas/files` disappears from the file manager sidebar; add `x-gvfs-show` to its options to
+bring it back (no remount needed).
 
 gvfs gets security updates often, so don't hold it: rebuild after each update instead. Until you
 do, the stock gvfs is back and shows every drive to everyone again (annoying, not dangerous: mounting
