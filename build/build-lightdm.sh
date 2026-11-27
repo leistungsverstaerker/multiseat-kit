@@ -15,22 +15,9 @@ mkdir -p "$OUT_DIR"
 WORK=$(mktemp -d "$OUT_DIR/lightdm.XXXX")
 info "lightdm $VERSION -> $VERSION$SUFFIX in $WORK"
 
-# Source package from Launchpad (no deb-src entry needed).
-BASE="https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/lightdm/$VERSION"
-DSC="lightdm_$VERSION.dsc"
-curl -fsSL -o "$WORK/$DSC" "$BASE/$DSC" || die "could not download $BASE/$DSC"
-for f in $(awk '/^Files:/{f=1;next} /^[^ ]/{f=0} f{print $3}' "$WORK/$DSC"); do
-    curl -fsSL -o "$WORK/$f" "$BASE/$f" || die "could not download $f"
-done
-(cd "$WORK" && dpkg-source -x "$DSC" src) >/dev/null   # verifies the checksums from the .dsc
+fetch_launchpad_source lightdm "$VERSION" "$WORK"
 SRC="$WORK/src"
-
-for p in "$PATCH_DIR"/*.patch; do
-    cp "$p" "$SRC/debian/patches/"
-    echo "$(basename "$p")" >> "$SRC/debian/patches/series"
-done
-(cd "$SRC" && QUILT_PATCHES=debian/patches quilt push -a -q >/dev/null) || die "patch does not apply to $VERSION"
-(cd "$SRC" && QUILT_PATCHES=debian/patches quilt pop -a -q >/dev/null)
+add_quilt_patches "$SRC" "$PATCH_DIR"
 
 add_changelog_entry "$SRC" "$VERSION$SUFFIX" \
     "multiseat-kit: add seat option desired-display-number, so each seat keeps its X display number regardless of start order."

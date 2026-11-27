@@ -1,0 +1,39 @@
+From e25609db9c1c158f167df02c7fd750a172f27127 Mon Sep 17 00:00:00 2001
+From: leistungsverstaerker
+ <339530609+leistungsverstaerker@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 18:23:25 +0100
+Subject: [PATCH] monitor/udisks2: Restore seat lookup when run inside a
+ session
+
+Since commit cd1d321e the branch for a monitor running in a session
+scope is empty, so get_seats() returns NULL there and every drive is
+treated as being on our seat, also drives on other seats. Look up the
+session's seat again, as before that commit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ monitor/udisks2/gvfsudisks2utils.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/monitor/udisks2/gvfsudisks2utils.c b/monitor/udisks2/gvfsudisks2utils.c
+index cebec3ed..ca5af2e6 100644
+--- a/monitor/udisks2/gvfsudisks2utils.c
++++ b/monitor/udisks2/gvfsudisks2utils.c
+@@ -526,6 +526,14 @@ get_seats (void)
+       else if (sd_pid_get_session (getpid (), &session) == 0)
+         {
+           /* We are in a session scope, so we only care about the seat it is on. */
++          char *seat = NULL;
++
++          if (sd_session_get_seat (session, &seat) == 0)
++            {
++              seats = g_new0 (gchar *, 2);
++              seats[0] = g_strdup (seat);
++              free (seat);
++            }
+         }
+       else
+         {
+-- 
+2.43.0
+

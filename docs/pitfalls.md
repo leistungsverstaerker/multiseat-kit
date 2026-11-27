@@ -61,7 +61,8 @@ when the other seat is the one that should stay on.
 **User A's file manager offers to mount user B's USB stick** (and asks for an admin password).
 gvfs' udisks2 monitor runs outside the session and treats every drive as local. Fixed upstream in
 gvfs 1.62 ([MR !221](https://gitlab.gnome.org/GNOME/gvfs/-/merge_requests/221)); Ubuntu 24.04 ships
-1.54 without it. *Polkit rule denying `org.freedesktop.udisks2.*-other-seat`.*
+1.54 without it. *Patched gvfs in this repository; additionally a polkit rule denying
+`org.freedesktop.udisks2.*-other-seat`, so the password dialog never appears.*
 
 **Phones (MTP) and cameras (gphoto2) show up on both seats.** gvfs' MTP and gphoto2 monitors have no
 seat filter at all. *udev: give the seat1 devices only `uaccess` (no `plugdev` group for the seat1

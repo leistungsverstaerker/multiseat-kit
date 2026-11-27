@@ -37,7 +37,7 @@ add_changelog_entry() { # <src dir> <new version> <text>
 
 check_build_deps() { # <src dir>
     local missing
-    missing=$(cd "$1" && dpkg-checkbuilddeps 2>&1 | sed -n 's/.*Unmet build dependencies: //p')
+    missing=$(cd "$1" && LC_ALL=C dpkg-checkbuilddeps 2>&1 | sed -n 's/.*Unmet build dependencies: //p')
     if [ -n "$missing" ]; then
         echo "Missing build dependencies. Install them with:" >&2
         echo "  sudo apt install $(echo "$missing" | sed 's/([^)]*)//g; s/|[^ ]*//g' | tr -s ' ')" >&2
@@ -48,4 +48,27 @@ check_build_deps() { # <src dir>
 build_binary() { # <src dir>
     (cd "$1" && DEB_BUILD_OPTIONS="nocheck ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -us -uc -b) > "$1.build.log" 2>&1 \
         || die "build failed, see $1.build.log"
+}
+
+# Download and unpack an Ubuntu source package from Launchpad (no deb-src entry needed).
+fetch_launchpad_source() { # <source package> <version> <work dir>  -> unpacked in <work dir>/src
+    local pkg=$1 version=$2 work=$3 base dsc f
+    base="https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/$pkg/$version"
+    dsc="${pkg}_${version#*:}.dsc"
+    curl -fsSL -o "$work/$dsc" "$base/$dsc" || die "could not download $base/$dsc"
+    for f in $(awk '/^Files:/{f=1;next} /^[^ ]/{f=0} f{print $3}' "$work/$dsc"); do
+        curl -fsSL -o "$work/$f" "$base/$f" || die "could not download $f"
+    done
+    (cd "$work" && dpkg-source -x "$dsc" src) >/dev/null 2>&1 || die "dpkg-source failed (checksums?)"
+}
+
+# Add our patches to a quilt series and check that they apply.
+add_quilt_patches() { # <src dir> <patch dir>
+    local src=$1 p
+    for p in "$2"/*.patch; do
+        cp "$p" "$src/debian/patches/"
+        basename "$p" >> "$src/debian/patches/series"
+    done
+    (cd "$src" && QUILT_PATCHES=debian/patches quilt push -a -q >/dev/null) || die "patches do not apply"
+    (cd "$src" && QUILT_PATCHES=debian/patches quilt pop -a -q >/dev/null)
 }

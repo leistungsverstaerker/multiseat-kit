@@ -16,6 +16,7 @@ again.
 |---|---|---|
 | [`patches/lightdm`](patches/lightdm) | X display numbers depend on which seat starts first (`:0`/`:1` swap between boots), so scripts and remote tools hit the wrong screen | New seat option `desired-display-number`. Based on [ubuntu/lightdm#350](https://github.com/ubuntu/lightdm/pull/350), plus a fix so two seats starting at the same time can't get the same number, and Xvnc keeps working |
 | [`patches/slick-greeter`](patches/slick-greeter) | A seat showing the greeter never reports idle, so `IdleAction=suspend` in logind never fires and the machine runs all night | slick-greeter reports idle to logind after `idle-hint-timeout` seconds (default 300). Submitted upstream as [linuxmint/slick-greeter#300](https://github.com/linuxmint/slick-greeter/pull/300) |
+| [`patches/gvfs`](patches/gvfs) | Every user's file manager offers to mount every USB stick, including the ones plugged into the other seat (and then asks for an admin password) | Backport of the fix in gvfs 1.62 ([MR !221](https://gitlab.gnome.org/GNOME/gvfs/-/merge_requests/221)) to Ubuntu 24.04's gvfs 1.54: the udisks2 volume monitor only shows drives on the seats where the user has an active session. Plus a small fix for monitors that run inside a session, which the upstream commit left out |
 | [`docs/pitfalls.md`](docs/pitfalls.md) | Everything else we ran into | Workarounds, and where the proper fix belongs |
 | [`examples`](examples) | | Working configuration for a two-GPU setup |
 
@@ -28,15 +29,17 @@ version. Nothing else changes.
 sudo apt install dpkg-dev devscripts quilt git curl
 build/build-lightdm.sh          # Ubuntu's lightdm, source from Launchpad
 build/build-slick-greeter.sh    # Linux Mint's slick-greeter, source from GitHub
+build/build-gvfs.sh             # Ubuntu's gvfs, source from Launchpad (many build dependencies)
 sudo apt install ./out/lightdm_*+ms1_amd64.deb ./out/slick-greeter_*+ms1_amd64.deb
+sudo apt install ./out/gvfs*+ms1_*.deb    # all gvfs packages together, same version
 ```
 
 Prebuilt packages for Linux Mint 22 / Ubuntu 24.04 (amd64) are attached to the
 [releases](https://github.com/leistungsverstaerker/multiseat-kit/releases), built from exactly
 these scripts. Building yourself is the better choice once your distribution ships a newer version.
 
-If build dependencies are missing, the script prints the `apt install` line. Both patches only add
-an option, so the packages behave exactly like the originals until you use it:
+If build dependencies are missing, the script prints the `apt install` line. The lightdm and
+slick-greeter patches only add an option, so these packages behave exactly like the originals until you use it:
 
 ```ini
 # /etc/lightdm/lightdm.conf.d/80-multiseat.conf
@@ -57,8 +60,12 @@ option is then ignored and you are back to the stock behaviour. Run the build sc
 the patch back. To keep our build until you rebuild: `sudo apt-mark hold lightdm slick-greeter`
 (remember to `unhold`, or you miss security updates).
 
-**Going back:** `sudo apt install --allow-downgrades lightdm=<version> slick-greeter=<version>`
-with the versions from `apt-cache policy lightdm slick-greeter`.
+gvfs gets security updates often, so don't hold it: rebuild after each update instead. Until you
+do, the stock gvfs is back and shows every drive to everyone again (annoying, not dangerous: mounting
+a drive of another seat still needs an admin password).
+
+**Going back:** `sudo apt install --allow-downgrades lightdm=<version>` (same for slick-greeter and the gvfs packages)
+with the versions from `apt-cache policy lightdm slick-greeter gvfs`.
 
 ## Tested on
 
