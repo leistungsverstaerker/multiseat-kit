@@ -31,6 +31,10 @@ build/build-slick-greeter.sh    # Linux Mint's slick-greeter, source from GitHub
 sudo apt install ./out/lightdm_*+ms1_amd64.deb ./out/slick-greeter_*+ms1_amd64.deb
 ```
 
+Prebuilt packages for Linux Mint 22 / Ubuntu 24.04 (amd64) are attached to the
+[releases](https://github.com/leistungsverstaerker/multiseat-kit/releases), built from exactly
+these scripts. Building yourself is the better choice once your distribution ships a newer version.
+
 If build dependencies are missing, the script prints the `apt install` line. Both patches only add
 an option, so the packages behave exactly like the originals until you use it:
 
