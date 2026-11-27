@@ -1,0 +1,18 @@
+# /etc/udev/rules.d/72-seat1.rules — what belongs to seat1.
+# After editing: sudo udevadm control --reload && sudo udevadm trigger
+# Check: loginctl seat-status seat1
+
+# GPU and its HDMI/DP audio. `loginctl attach seat1 <path>` writes rules like
+# these too, but by sysfs path only.
+TAG=="seat", ENV{ID_FOR_SEAT}=="drm-pci-0000_0f_00_0", ENV{ID_SEAT}="seat1"
+TAG=="seat", ENV{ID_FOR_SEAT}=="sound-pci-0000_0f_00_1", ENV{ID_SEAT}="seat1"
+
+# USB hub in the seat1 monitor, by vendor:product instead of port, so it stays on
+# seat1 whichever port it is plugged into. Everything behind the hub inherits the seat.
+# A USB 3 hub shows up twice (USB 2 and USB 3 half), list both IDs.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0bda", ATTR{idProduct}=="5411|0411", TAG+="seat", ENV{ID_SEAT}="seat1"
+
+# Bluetooth keyboard/mouse: they hang off the (shared) Bluetooth adapter via
+# uhid, so they inherit nothing. Match each device by its Bluetooth address.
+# Find it with: udevadm info /dev/input/eventN | grep UNIQ
+SUBSYSTEM=="input", ATTRS{id/bustype}=="0005", ATTRS{uniq}=="aa:bb:cc:dd:ee:ff", TAG+="seat", ENV{ID_SEAT}="seat1"

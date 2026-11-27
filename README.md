@@ -1,0 +1,73 @@
+# multiseat-kit
+
+Patches, build scripts and notes for running **one PC as two (or more) workstations** with
+systemd-logind multiseat on **Linux Mint 22 / Ubuntu 24.04, LightDM and X11**.
+
+Multiseat mostly works out of the box: logind assigns GPUs and input devices to seats, LightDM
+starts one X server and one greeter per seat. What does not work out of the box is the long tail:
+display numbers that change on every boot, a machine that never suspends while a seat shows the
+login screen, desktop components that assume they own the whole machine. This repository collects
+what we needed to fix on a real two-seat machine in daily use, so others don't have to find it all
+again.
+
+## What is in here
+
+| | Problem | Fix |
+|---|---|---|
+| [`patches/lightdm`](patches/lightdm) | X display numbers depend on which seat starts first (`:0`/`:1` swap between boots), so scripts and remote tools hit the wrong screen | New seat option `desired-display-number`. Based on [ubuntu/lightdm#350](https://github.com/ubuntu/lightdm/pull/350), plus a fix so two seats starting at the same time can't get the same number, and Xvnc keeps working |
+| [`patches/slick-greeter`](patches/slick-greeter) | A seat showing the greeter never reports idle, so `IdleAction=suspend` in logind never fires and the machine runs all night | slick-greeter reports idle to logind after `idle-hint-timeout` seconds (default 300). Submitted upstream as [linuxmint/slick-greeter#300](https://github.com/linuxmint/slick-greeter/pull/300) |
+| [`docs/pitfalls.md`](docs/pitfalls.md) | Everything else we ran into | Workarounds, and where the proper fix belongs |
+| [`examples`](examples) | | Working configuration for a two-GPU setup |
+
+## Build and install
+
+The scripts build the package your system already has, plus the patch, with `+ms1` appended to the
+version. Nothing else changes.
+
+```bash
+sudo apt install dpkg-dev devscripts quilt git curl
+build/build-lightdm.sh          # Ubuntu's lightdm, source from Launchpad
+build/build-slick-greeter.sh    # Linux Mint's slick-greeter, source from GitHub
+sudo apt install ./out/lightdm_*+ms1_amd64.deb ./out/slick-greeter_*+ms1_amd64.deb
+```
+
+If build dependencies are missing, the script prints the `apt install` line. Both patches only add
+an option, so the packages behave exactly like the originals until you use it:
+
+```ini
+# /etc/lightdm/lightdm.conf.d/80-multiseat.conf
+[Seat:seat0]
+desired-display-number=0
+[Seat:seat1]
+desired-display-number=1
+```
+
+```ini
+# /etc/lightdm/slick-greeter.conf (optional, default is 300)
+[Greeter]
+idle-hint-timeout=300
+```
+
+**Updates:** when Ubuntu or Mint ship a newer version, apt replaces our package. Nothing breaks: the
+option is then ignored and you are back to the stock behaviour. Run the build script again to get
+the patch back. To keep our build until you rebuild: `sudo apt-mark hold lightdm slick-greeter`
+(remember to `unhold`, or you miss security updates).
+
+**Going back:** `sudo apt install --allow-downgrades lightdm=<version> slick-greeter=<version>`
+with the versions from `apt-cache policy lightdm slick-greeter`.
+
+## Tested on
+
+Linux Mint 22.3 (Ubuntu 24.04), kernel 6.8, Cinnamon on X11, LightDM 1.30 + slick-greeter 2.2.6.
+Two seats: seat0 on a discrete AMD GPU, seat1 on the integrated AMD GPU with a monitor USB hub and
+Bluetooth input devices. In daily use since November 2026.
+
+## How this was made
+
+The code, the tests and most of the text in this repository were written with
+[Claude](https://claude.ai) (Anthropic) as a coding assistant. Every change was tested on the
+machine described above before it went in here. Issues and pull requests are welcome.
+
+## License
+
+GPL-3.0, same as LightDM and slick-greeter. See [LICENSE](LICENSE).

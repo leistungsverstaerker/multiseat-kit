@@ -1,0 +1,162 @@
+Index: src/common/configuration.c
+===================================================================
+--- src.orig/common/configuration.c
++++ src/common/configuration.c
+@@ -354,6 +354,7 @@ config_init (Configuration *config)
+     g_hash_table_insert (config->priv->seat_keys, "pam-greeter-service", GINT_TO_POINTER (KEY_SUPPORTED));
+     g_hash_table_insert (config->priv->seat_keys, "xserver-backend", GINT_TO_POINTER (KEY_DEPRECATED));
+     g_hash_table_insert (config->priv->seat_keys, "xserver-command", GINT_TO_POINTER (KEY_SUPPORTED));
++    g_hash_table_insert (config->priv->seat_keys, "desired-display-number", GINT_TO_POINTER (KEY_SUPPORTED));
+     g_hash_table_insert (config->priv->seat_keys, "xmir-command", GINT_TO_POINTER (KEY_SUPPORTED));
+     g_hash_table_insert (config->priv->seat_keys, "xserver-config", GINT_TO_POINTER (KEY_SUPPORTED));
+     g_hash_table_insert (config->priv->seat_keys, "xserver-layout", GINT_TO_POINTER (KEY_SUPPORTED));
+Index: src/data/lightdm.conf
+===================================================================
+--- src.orig/data/lightdm.conf
++++ src/data/lightdm.conf
+@@ -56,6 +56,7 @@
+ # xserver-share = True if the X server is shared for both greeter and session
+ # xserver-hostname = Hostname of X server (only for type=xremote)
+ # xserver-display-number = Display number of X server (only for type=xremote)
++# desired-display-number = The display number you wish to have this seat have, if it is already used the next available will be used
+ # xdmcp-manager = XDMCP manager to connect to (implies xserver-allow-tcp=true)
+ # xdmcp-port = XDMCP UDP/IP port to communicate on
+ # xdmcp-key = Authentication key to use for XDM-AUTHENTICATION-1 (stored in keys.conf)
+Index: src/src/seat-local.c
+===================================================================
+--- src.orig/src/seat-local.c
++++ src/src/seat-local.c
+@@ -157,6 +157,9 @@ create_x_server (SeatLocal *seat)
+ {
+     g_autoptr(XServerLocal) x_server = x_server_local_new ();
+ 
++    gint desired_display_number = seat_get_integer_property_with_fallback (SEAT (seat), "desired-display-number", -1);
++    x_server_local_init_display_number (x_server, desired_display_number);
++
+     gint vt = get_vt (seat, DISPLAY_SERVER (x_server));
+     if (vt >= 0)
+         x_server_local_set_vt (x_server, vt);
+Index: src/src/seat.c
+===================================================================
+--- src.orig/src/seat.c
++++ src/src/seat.c
+@@ -177,10 +177,17 @@ seat_get_boolean_property (Seat *seat, c
+ }
+ 
+ gint
+-seat_get_integer_property (Seat *seat, const gchar *name)
++seat_get_integer_property_with_fallback (Seat *seat, const gchar *name, gint fallback)
+ {
+     const gchar *value = seat_get_string_property (seat, name);
+-    return value ? atoi (value) : 0;
++    return value ? atoi (value) : fallback;
++}
++
++
++gint
++seat_get_integer_property (Seat *seat, const gchar *name)
++{
++  return seat_get_integer_property_with_fallback (seat, name, 0);
+ }
+ 
+ const gchar *
+Index: src/src/seat.h
+===================================================================
+--- src.orig/src/seat.h
++++ src/src/seat.h
+@@ -76,6 +76,8 @@ gchar **seat_get_string_list_property (S
+ 
+ gboolean seat_get_boolean_property (Seat *seat, const gchar *name);
+ 
++gint seat_get_integer_property_with_fallback (Seat *seat, const gchar *name, gint fallback);
++
+ gint seat_get_integer_property (Seat *seat, const gchar *name);
+ 
+ const gchar *seat_get_name (Seat *seat);
+Index: src/src/x-server-local.c
+===================================================================
+--- src.orig/src/x-server-local.c
++++ src/src/x-server-local.c
+@@ -154,11 +154,21 @@ display_number_in_use (guint display_num
+ }
+ 
+ guint
+-x_server_local_get_unused_display_number (void)
++x_server_local_get_unused_display_number (gint desired_display_number)
+ {
+-    guint number = config_get_integer (config_get_instance (), "LightDM", "minimum-display-number");
+-    while (display_number_in_use (number))
+-        number++;
++    guint number;
++
++    /* Use the requested display number if it is free, otherwise the next free one.
++     * Either way it is recorded in display_numbers, so a seat started at the same
++     * time (before this X server has written its lock file) can't get it too. */
++    if (desired_display_number >= 0 && !display_number_in_use (desired_display_number))
++        number = desired_display_number;
++    else
++    {
++        number = config_get_integer (config_get_instance (), "LightDM", "minimum-display-number");
++        while (display_number_in_use (number))
++            number++;
++    }
+ 
+     display_numbers = g_list_append (display_numbers, GUINT_TO_POINTER (number));
+ 
+@@ -195,6 +205,22 @@ x_server_local_set_command (XServerLocal
+ }
+ 
+ void
++x_server_local_init_display_number (XServerLocal *server, gint number)
++{
++    XServerLocalPrivate *priv = x_server_local_get_instance_private (server);
++    g_return_if_fail (server != NULL);
++
++    /* The constructor has already reserved the next free number; swap it for the
++     * requested one (or the next free number if that is in use). */
++    if (number < 0 || (guint) number == priv->display_number)
++        return;
++
++    x_server_local_release_display_number (priv->display_number);
++    priv->display_number = x_server_local_get_unused_display_number (number);
++    l_debug (server, "Requested display number %d, actual display number: %d", number, priv->display_number);
++}
++
++void
+ x_server_local_set_vt (XServerLocal *server, gint vt)
+ {
+     XServerLocalPrivate *priv = x_server_local_get_instance_private (server);
+@@ -562,9 +588,10 @@ static void
+ x_server_local_init (XServerLocal *server)
+ {
+     XServerLocalPrivate *priv = x_server_local_get_instance_private (server);
++
+     priv->vt = -1;
+     priv->command = g_strdup ("X");
+-    priv->display_number = x_server_local_get_unused_display_number ();
++    priv->display_number = x_server_local_get_unused_display_number (-1);
+ }
+ 
+ static void
+Index: src/src/x-server-local.h
+===================================================================
+--- src.orig/src/x-server-local.h
++++ src/src/x-server-local.h
+@@ -43,7 +43,7 @@ const gchar *x_server_local_get_version
+ 
+ gint x_server_local_version_compare (guint major, guint minor);
+ 
+-guint x_server_local_get_unused_display_number (void);
++guint x_server_local_get_unused_display_number (gint desired_display_number);
+ 
+ void x_server_local_release_display_number (guint display_number);
+ 
+@@ -53,6 +53,8 @@ XServerLocal *x_server_local_new (void);
+ 
+ void x_server_local_set_command (XServerLocal *server, const gchar *command);
+ 
++void x_server_local_init_display_number (XServerLocal *server, gint number);
++
+ void x_server_local_set_vt (XServerLocal *server, gint vt);
+ 
+ void x_server_local_set_config (XServerLocal *server, const gchar *path);
