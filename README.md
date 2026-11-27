@@ -78,6 +78,11 @@ Linux Mint 22.3 (Ubuntu 24.04), kernel 6.8, Cinnamon on X11, LightDM 1.30 + slic
 Two seats: seat0 on a discrete AMD GPU, seat1 on the integrated AMD GPU with a monitor USB hub and
 Bluetooth input devices. In daily use since November 2026.
 
+gvfs test: an internal disk on seat0 and a USB stick on either seat, checked with `gio mount -li` in
+both users' sessions, with stock gvfs (bug present) and patched gvfs (each user sees only their
+seat's drives and mounts). The volume monitor runs as a systemd user service there, so patch 0002
+(monitor running inside a session) is built but not exercised.
+
 ## How this was made
 
 The code, the tests and most of the text in this repository were written with
